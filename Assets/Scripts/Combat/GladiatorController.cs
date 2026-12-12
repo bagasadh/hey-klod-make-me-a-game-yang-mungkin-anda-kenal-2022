@@ -1660,13 +1660,14 @@ namespace Colosseum.Combat
 
             bool activeBossFight = _combatArenaSealed && boss != null && !boss.IsDead;
 
-            // Manual toggle with [X] during free locomotion
+            // Manual toggle with [X] or [D-Pad Down] during free locomotion
+            bool sheatheTogglePressed = (Keyboard.current != null && Keyboard.current.xKey.wasPressedThisFrame)
+                || (Gamepad.current != null && Gamepad.current.dpad.down.wasPressedThisFrame);
             if (!_inputLocked
                 && _state == GladiatorState.Locomotion
                 && !_isDrinkingOverlay
                 && !_isGuardingOverlay
-                && Keyboard.current != null
-                && Keyboard.current.xKey.wasPressedThisFrame)
+                && sheatheTogglePressed)
             {
                 bool desired = _isSheatheTransitioning ? !_transitionTargetDrawn : !_weaponsDrawn;
                 StartSheatheTransition(desired);
