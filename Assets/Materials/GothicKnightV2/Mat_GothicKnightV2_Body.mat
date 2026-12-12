@@ -1,0 +1,88 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!21 &2100000
+Material:
+  serializedVersion: 8
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: Mat_GothicKnightV2_Body
+  m_Shader: {fileID: 4800000, guid: bc573370b6eb84a3388066a16deb3207, type: 3}
+  m_Parent: {fileID: 0}
+  m_ModifiedSerializedProperties: 0
+  m_ValidKeywords: []
+  m_InvalidKeywords: []
+  m_LightmapFlags: 4
+  m_EnableInstancingVariants: 0
+  m_DoubleSidedGI: 0
+  m_CustomRenderQueue: -1
+  stringTagMap: {}
+  disabledShaderPasses: []
+  m_LockedProperties: 
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs:
+    - _BaseMap:
+        m_Texture: {fileID: 2800000, guid: d87c5123fc8547b52b12bcd9a6407c59, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _BumpMap:
+        m_Texture: {fileID: 2800000, guid: 10df355f00a74f5cea002a2fc05464de, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _EmissionMap:
+        m_Texture: {fileID: 2800000, guid: 24a2a140b71820c3c8e2783dc4e1e1cd, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _MetallicGlossMap:
+        m_Texture: {fileID: 2800000, guid: 7b7738905a622a1239b9fbbc6901f77e, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _NoiseMap:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _OcclusionMap:
+        m_Texture: {fileID: 2800000, guid: 0f0927901330930f5ba6b343c8cd2799, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _SteelEnvCube:
+        m_Texture: {fileID: 8900000, guid: 4b35ae26dd1cb29009596354515083c1, type: 2}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    m_Ints: []
+    m_Floats:
+    - _BackFillStrength: 0.32
+    - _BumpScale: 1.05
+    - _CrimsonWash: 0
+    - _CrimsonWashBaseY: 0
+    - _CrimsonWashFront: 1.2
+    - _Cull: 0
+    - _DissolveAmount: 0
+    - _DissolveEdgeWidth: 0.075
+    - _HitFlash: 0
+    - _MacroScale: 0.065
+    - _MacroStrength: 0
+    - _Metallic: 1
+    - _ObstructionFade: 0
+    - _OcclusionStrength: 0.85
+    - _RimFloor: 0.38
+    - _RimPower: 2.85
+    - _RimStrength: 0.24
+    - _Smoothness: 1
+    - _SteelEnvBlend: 0.16
+    - _SteelNeutralize: 0.28
+    - _WearAmount: 0
+    m_Colors:
+    - _BackFillColor: {r: 0.42, g: 0.36, b: 0.38, a: 1}
+    - _BaseColor: {r: 1, g: 1, b: 1, a: 1}
+    - _CrimsonWashColor: {r: 1.35, g: 0.04, b: 0.06, a: 1}
+    - _DissolveEdgeColor: {r: 4.5, g: 1.35, b: 0.25, a: 1}
+    - _EmissionColor: {r: 3.6, g: 0.14, b: 0.07, a: 1}
+    - _HitFlashColor: {r: 4.4, g: 2.8, b: 1.15, a: 1}
+    - _RimColor: {r: 0.76, g: 0.8, b: 0.88, a: 1}
+    - _SteelTint: {r: 0.9, g: 0.92, b: 0.96, a: 1}
+    - _WearBloodColor: {r: 0.27999997, g: 0.03, b: 0.04, a: 1}
+    - _WearDirtColor: {r: 0.45999992, g: 0.36999997, b: 0.25999996, a: 1}
+  m_BuildTextureStacks: []

@@ -1,0 +1,49 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!21 &2100000
+Material:
+  serializedVersion: 8
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: Mat_CloudBanksMidAltitude
+  m_Shader: {fileID: 4800000, guid: e93408c1e6f4e723e9cd342dfb323251, type: 3}
+  m_Parent: {fileID: 0}
+  m_ModifiedSerializedProperties: 0
+  m_ValidKeywords: []
+  m_InvalidKeywords: []
+  m_LightmapFlags: 4
+  m_EnableInstancingVariants: 0
+  m_DoubleSidedGI: 0
+  m_CustomRenderQueue: -1
+  stringTagMap: {}
+  disabledShaderPasses: []
+  m_LockedProperties: 
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs:
+    - _CloudAtlas:
+        m_Texture: {fileID: 2800000, guid: f4ca6025820588553b50be9a5ff5d87a, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _NoiseTex:
+        m_Texture: {fileID: 2800000, guid: 91807acc6c77a9018b30fed0378bfd3e, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    m_Ints: []
+    m_Floats:
+    - _Density: 1.72
+    - _EdgeFadeRadius: 580
+    - _SoftDepthRange: 14
+    - _Tiling: 1.35
+    - _WallMode: 0
+    m_Colors:
+    - _LitColor: {r: 0.84, g: 0.76, b: 0.5, a: 1}
+    - _MidColor: {r: 0.28, g: 0.42, b: 0.39, a: 1}
+    - _RimColor: {r: 1.38, g: 1.06, b: 0.42, a: 1}
+    - _ScrollA: {r: 0.008, g: -0.004, b: 0, a: 0}
+    - _ScrollB: {r: -0.005, g: 0.006, b: 0, a: 0}
+    - _ShadowColor: {r: 0.11, g: 0.21, b: 0.2, a: 1}
+    - _SunDir: {r: 0.2100025, g: 0.7029368, b: 0.679543, a: 0}
+  m_BuildTextureStacks: []

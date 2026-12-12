@@ -1,0 +1,44 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8b9f3d85b4fc82cda9c93bdf42650e54, type: 3}
+  m_Name: GameConfig
+  m_EditorClassIdentifier: 
+  gameTitle: Hey klod, make me a game yang mungkin anda kenal
+  gameSubtitle: TRIAL OF THE CURSED COLOSSEUM
+  authorName: Muhammad Bagas Adhyaksa
+  authorNpm: 51424419
+  authorClass: 3IA08
+  courseLabel: Projek Akhir Praktikum Grafik Komputer
+  teamCreditsBlock: 'Muhammad Bagas Adhyaksa  (51424419)  -  Project Lead & Unity
+    Integration
+
+    Keny Groban  (50424617)  -  3D Character & Weapon Modeler
+
+    Hilmi
+    Muammar Dzakwan  (50424541)  -  3D Environment & Prop Modeler
+
+    Zaki Padantya
+    Setiawan  (51424401)  -  3D Boss Modeler & QA Playtest'
+  maxHp: 100
+  maxStamina: 100
+  staminaRegenPerSec: 28
+  staminaRegenDelay: 0.72
+  maxCrimsonVials: 3
+  vialHealAmount: 55
+  rollStaminaCost: 20
+  lightStaminaCost: 15
+  heavyStaminaCost: 30
+  guardStaminaDrainOnHit: 18
+  lightAttackDamage: 26
+  comboFinisherDamage: 38
+  heavySlamDamage: 58
+  criticalRiposteDamage: 145
