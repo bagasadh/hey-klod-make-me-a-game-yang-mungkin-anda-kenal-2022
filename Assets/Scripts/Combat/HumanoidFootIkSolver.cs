@@ -28,7 +28,7 @@ namespace Colosseum.Combat
         public const int FootIkSurfaceLayer = 10;
 
         [SerializeField] private LayerMask groundMask = ~0;
-        [SerializeField] private float footSoleOffset = 0.108f;
+        [SerializeField] private float footSoleOffset = 0.099f;
         [SerializeField] private float stanceAnkleThreshold = 0.145f;
         [SerializeField] private float swingReleaseRange = 0.068f;
         [SerializeField] private Transform leftHandGripTarget;
@@ -41,6 +41,16 @@ namespace Colosseum.Combat
         private Transform _spineBone;
         private Transform _chestBone;
         private Transform _headBone;
+        private Transform _leftUpperLeg;
+        private Transform _leftLowerLeg;
+        private Transform _leftFoot;
+        private Transform _leftToes;
+        private Transform _rightUpperLeg;
+        private Transform _rightLowerLeg;
+        private Transform _rightFoot;
+        private Transform _rightToes;
+        private float _leftLegReachMax = 0.86f;
+        private float _rightLegReachMax = 0.86f;
         private Transform _leftShoulderBone;
         private Transform _rightShoulderBone;
         private float _armReachMax = 0.58f;
@@ -48,16 +58,25 @@ namespace Colosseum.Combat
         private Quaternion _visualBaseLocalRot = Quaternion.identity;
         private bool _visualBaseRotCached;
 
-        // Dual-layer Stair/Slope Foot IK + Pelvis Drop + Knee Hints + Environmental Sidle & Wall-Brace IK
-        private readonly RaycastHit[] _footRayHits = new RaycastHit[8];
+        // Dual-layer Stair/Slope Foot IK + Full Anatomical Pelvis Drop + Edge Balance Teeter + Environmental IK
+        private readonly RaycastHit[] _footRayHits = new RaycastHit[16];
         private float _pelvisOffsetY;
         private float _lastLeftFootHitY;
         private float _lastRightFootHitY;
         private bool _lastLeftFootGrounded;
         private bool _lastRightFootGrounded;
+        private Vector3 _lastLeftTargetPos;
+        private Vector3 _lastRightTargetPos;
         private Vector3 _leftSmoothedNormal = Vector3.up;
         private Vector3 _rightSmoothedNormal = Vector3.up;
         private float _smoothedDirectionalSlopeDeg;
+
+        private float _desiredEdgeTeeter;
+        private float _edgeTeeterWeight;
+        private Vector3 _edgeSafeDirWorld = Vector3.forward;
+        private Vector3 _lastRootPos;
+        private bool _lastRootPosValid;
+        private float _planarSpeedEstimate;
 
         private float _desiredSidleVisualYawDeg;
         private float _smoothedSidleVisualYawDeg;
@@ -86,6 +105,11 @@ namespace Colosseum.Combat
         public float LastRightFootHitY => _lastRightFootHitY;
         public bool LastLeftFootGrounded => _lastLeftFootGrounded;
         public bool LastRightFootGrounded => _lastRightFootGrounded;
+        public Vector3 LastLeftTargetPos => _lastLeftTargetPos;
+        public Vector3 LastRightTargetPos => _lastRightTargetPos;
+        public float LastEdgeTeeterWeight => _edgeTeeterWeight;
+        public float LeftLegReachMax => _leftLegReachMax;
+        public float RightLegReachMax => _rightLegReachMax;
         public float LastDirectionalSlopeDeg => _smoothedDirectionalSlopeDeg;
         public float CurrentSidleTotalYawDeg => _smoothedSidleVisualYawDeg + _smoothedSidleSpineYawDeg;
 
@@ -246,6 +270,8 @@ namespace Colosseum.Combat
             _smoothedSlopeTorsoPitchDeg = 0f;
             _useEnvHeadLook = false;
             _envHeadLookWeight = 0f;
+            _desiredEdgeTeeter = 0f;
+            _edgeTeeterWeight = 0f;
             _wallBraceLeftActive = false;
             _wallBraceLeftWeight = 0f;
             _wallBraceRightActive = false;
@@ -285,15 +311,17 @@ namespace Colosseum.Combat
             _smoothedSidleSpineYawDeg = _desiredSidleSpineYawDeg;
             _smoothedShoulderDodgeYawDeg = _desiredShoulderDodgeYawDeg;
             _smoothedSlopeTorsoPitchDeg = _desiredSlopeTorsoPitchDeg;
+            _edgeTeeterWeight = _desiredEdgeTeeter;
 
             if (_visualBaseRotCached)
                 transform.localRotation = _visualBaseLocalRot * Quaternion.Euler(0f, _smoothedSidleVisualYawDeg, 0f);
 
             float spineYaw = _smoothedSidleSpineYawDeg + _smoothedShoulderDodgeYawDeg;
             float slopePitch = _smoothedSlopeTorsoPitchDeg;
-            _spineBone.localRotation = _spineBone.localRotation * Quaternion.Euler(slopePitch * 0.58f, spineYaw * 0.54f, 0f);
+            EvaluateEdgeTeeterAngles(0f, out float teeterPitch, out float teeterRoll);
+            _spineBone.localRotation = _spineBone.localRotation * Quaternion.Euler((slopePitch + teeterPitch) * 0.58f, spineYaw * 0.54f, teeterRoll * 0.58f);
             if (_chestBone != null && _chestBone != _spineBone)
-                _chestBone.localRotation = _chestBone.localRotation * Quaternion.Euler(slopePitch * 0.42f, spineYaw * 0.46f, 0f);
+                _chestBone.localRotation = _chestBone.localRotation * Quaternion.Euler((slopePitch + teeterPitch) * 0.42f, spineYaw * 0.46f, teeterRoll * 0.42f);
             if (_headBone != null && Mathf.Abs(_smoothedSidleVisualYawDeg + spineYaw) > 1f)
             {
                 float counterYaw = Mathf.Clamp(-(_smoothedSidleVisualYawDeg + spineYaw) * 0.58f, -45f, 45f);
@@ -415,6 +443,28 @@ namespace Colosseum.Combat
                 if (_chestBone == null) _chestBone = _anim.GetBoneTransform(HumanBodyBones.Chest);
                 if (_spineBone == null) _spineBone = _chestBone;
                 _headBone = _anim.GetBoneTransform(HumanBodyBones.Head);
+
+                _leftUpperLeg = _anim.GetBoneTransform(HumanBodyBones.LeftUpperLeg);
+                _leftLowerLeg = _anim.GetBoneTransform(HumanBodyBones.LeftLowerLeg);
+                _leftFoot = _anim.GetBoneTransform(HumanBodyBones.LeftFoot);
+                _leftToes = _anim.GetBoneTransform(HumanBodyBones.LeftToes);
+                if (_leftUpperLeg != null && _leftLowerLeg != null && _leftFoot != null)
+                {
+                    float measuredLegL = Vector3.Distance(_leftUpperLeg.position, _leftLowerLeg.position)
+                                         + Vector3.Distance(_leftLowerLeg.position, _leftFoot.position);
+                    if (measuredLegL > 0.45f) _leftLegReachMax = measuredLegL;
+                }
+
+                _rightUpperLeg = _anim.GetBoneTransform(HumanBodyBones.RightUpperLeg);
+                _rightLowerLeg = _anim.GetBoneTransform(HumanBodyBones.RightLowerLeg);
+                _rightFoot = _anim.GetBoneTransform(HumanBodyBones.RightFoot);
+                _rightToes = _anim.GetBoneTransform(HumanBodyBones.RightToes);
+                if (_rightUpperLeg != null && _rightLowerLeg != null && _rightFoot != null)
+                {
+                    float measuredLegR = Vector3.Distance(_rightUpperLeg.position, _rightLowerLeg.position)
+                                         + Vector3.Distance(_rightLowerLeg.position, _rightFoot.position);
+                    if (measuredLegR > 0.45f) _rightLegReachMax = measuredLegR;
+                }
 
                 _leftShoulderBone = _anim.GetBoneTransform(HumanBodyBones.LeftUpperArm);
                 Transform lFore = _anim.GetBoneTransform(HumanBodyBones.LeftLowerArm);
@@ -1026,34 +1076,58 @@ namespace Colosseum.Combat
             }
         }
 
-        private bool TryProbeFootSurface(Vector3 origin, float maxDist, out RaycastHit bestHit)
+        private const float MaxAnatomicalStepDrop = 0.50f;
+        private const float ProbeHeightAboveFoot = 0.75f;
+        private const float ProbeTotalDistance = 1.60f;
+        private const float MaxPelvisDrop = 0.45f;
+
+        private struct FootContactResult
+        {
+            public bool hasHit;
+            public Vector3 targetAnklePos;
+            public Vector3 surfaceNormal;
+            public float hitPointY;
+            public bool recoveredFromEdge;
+        }
+
+        private bool IsValidFootSurfaceCollider(in RaycastHit h, Transform selfRoot)
+        {
+            if (h.collider == null || h.collider is CharacterController) return false;
+            Transform hitRoot = h.transform.root;
+            if (selfRoot != null && hitRoot == selfRoot) return false;
+            if (hitRoot != null && hitRoot.name == "AsterionBoss") return false;
+
+            // Skip invisible smooth stair ramp colliders so rays always lock onto visible stone treads
+            string colName = h.collider.name;
+            if (colName.IndexOf("WalkableDeck", System.StringComparison.OrdinalIgnoreCase) >= 0
+                || colName.StartsWith("COL_Stairway", System.StringComparison.OrdinalIgnoreCase))
+                return false;
+
+            // Ignore flying/moving debris; allow settled destructible pillar chunks
+            if (h.rigidbody != null && !h.rigidbody.isKinematic && h.rigidbody.velocity.sqrMagnitude > 0.04f)
+                return false;
+
+            // Reject near-vertical walls / risers
+            if (Vector3.Angle(Vector3.up, h.normal) > 55f)
+                return false;
+
+            return true;
+        }
+
+        private bool TryProbeSurfaceRay(Vector3 origin, float maxDist, out RaycastHit bestHit)
         {
             bestHit = default;
             Transform selfRoot = transform.root;
-            const float SphereRadius = 0.042f;
-            int stepMask = 1 << FootIkSurfaceLayer;
+            int mask = groundMask.value & ~((1 << 2) | (1 << 5));
+            if (mask == 0) return false;
 
-            // Priority 1: Dedicated FootIkSurface Layer 10 (individual stone stairs & arena slabs)
-            if (TrySphereCastClosest(origin, SphereRadius, maxDist, stepMask, selfRoot, out bestHit))
-                return true;
-
-            // Priority 2: Fallback walkable colliders (excluding UI, IgnoreRaycast, prop-cull layers, and FootIkSurface)
-            int fallbackMask = groundMask.value & ~((1 << 2) | (1 << 5) | (1 << 8) | (1 << 9) | stepMask);
-            return TrySphereCastClosest(origin, SphereRadius, maxDist, fallbackMask, selfRoot, out bestHit);
-        }
-
-        private bool TrySphereCastClosest(Vector3 origin, float radius, float maxDist, int layerMask, Transform ignoreRoot, out RaycastHit bestHit)
-        {
-            bestHit = default;
-            if (layerMask == 0) return false;
-            int count = Physics.SphereCastNonAlloc(origin, radius, Vector3.down, _footRayHits, maxDist, layerMask, QueryTriggerInteraction.Ignore);
+            int count = Physics.RaycastNonAlloc(origin, Vector3.down, _footRayHits, maxDist, mask, QueryTriggerInteraction.Ignore);
             float bestDist = float.MaxValue;
             bool found = false;
             for (int i = 0; i < count; i++)
             {
                 RaycastHit h = _footRayHits[i];
-                if (h.collider == null || h.collider is CharacterController) continue;
-                if (ignoreRoot != null && h.transform.root == ignoreRoot) continue;
+                if (!IsValidFootSurfaceCollider(h, selfRoot)) continue;
                 if (h.distance < bestDist)
                 {
                     bestDist = h.distance;
@@ -1064,6 +1138,172 @@ namespace Colosseum.Combat
             return found;
         }
 
+        private bool ProbeFootContact(Vector3 animFootPos, bool isLeft, out FootContactResult result)
+        {
+            result = default;
+            result.surfaceNormal = Vector3.up;
+
+            Transform footTr = isLeft ? _leftFoot : _rightFoot;
+            Transform toeTr = isLeft ? _leftToes : _rightToes;
+            Vector3 footFwd = transform.forward;
+            if (footTr != null && toeTr != null)
+            {
+                Vector3 d = toeTr.position - footTr.position;
+                d.y = 0f;
+                if (d.sqrMagnitude > 0.0004f)
+                    footFwd = d.normalized;
+            }
+            else
+            {
+                footFwd.y = 0f;
+                footFwd = footFwd.sqrMagnitude > 0.0004f ? footFwd.normalized : Vector3.forward;
+            }
+
+            Vector3 upOff = Vector3.up * ProbeHeightAboveFoot;
+            Vector3 heelOrigin = animFootPos - footFwd * 0.055f + upOff;
+            Vector3 toeOrigin = animFootPos + footFwd * 0.135f + upOff;
+            Vector3 centerOrigin = animFootPos + upOff;
+
+            bool hasHeel = TryProbeSurfaceRay(heelOrigin, ProbeTotalDistance, out RaycastHit heelHit);
+            bool hasToe = TryProbeSurfaceRay(toeOrigin, ProbeTotalDistance, out RaycastHit toeHit);
+            bool hasCenter = false;
+            RaycastHit centerHit = default;
+
+            if (hasHeel && hasToe)
+            {
+                float diffY = toeHit.point.y - heelHit.point.y;
+                if (Mathf.Abs(diffY) <= 0.16f)
+                {
+                    // Continuous floor or slope: align sole pitch smoothly with heel->toe vector + surface normal
+                    Vector3 span = toeHit.point - heelHit.point;
+                    Vector3 footRight = Vector3.Cross(Vector3.up, footFwd);
+                    Vector3 spanNormal = Vector3.Cross(span, footRight).normalized;
+                    if (spanNormal.y < 0f) spanNormal = -spanNormal;
+                    Vector3 avgHitNormal = (heelHit.normal + toeHit.normal).normalized;
+                    Vector3 combined = spanNormal.sqrMagnitude > 0.01f
+                        ? Vector3.Slerp(avgHitNormal, spanNormal, 0.55f).normalized
+                        : avgHitNormal;
+                    combined = Vector3.Angle(Vector3.up, combined) <= 42f
+                        ? Vector3.RotateTowards(Vector3.up, combined, 38f * Mathf.Deg2Rad, 0f)
+                        : Vector3.up;
+
+                    float supportY = Mathf.Lerp(heelHit.point.y, toeHit.point.y, 0.28f);
+                    result.hasHit = true;
+                    result.hitPointY = supportY;
+                    result.targetAnklePos = new Vector3(animFootPos.x, supportY + footSoleOffset, animFootPos.z);
+                    result.surfaceNormal = combined;
+                    return true;
+                }
+
+                // Sharp stair lip between heel and toe: keep boot flat and anchor on supporting tread
+                hasCenter = TryProbeSurfaceRay(centerOrigin, ProbeTotalDistance, out centerHit);
+                float treadY = hasCenter ? centerHit.point.y : Mathf.Max(heelHit.point.y, toeHit.point.y);
+                result.hasHit = true;
+                result.hitPointY = treadY;
+                result.targetAnklePos = new Vector3(animFootPos.x, treadY + footSoleOffset, animFootPos.z);
+                result.surfaceNormal = Vector3.up;
+                return true;
+            }
+
+            if (hasHeel || hasToe)
+            {
+                RaycastHit h = hasHeel ? heelHit : toeHit;
+                Vector3 n = Vector3.Angle(Vector3.up, h.normal) <= 42f
+                    ? Vector3.RotateTowards(Vector3.up, h.normal, 38f * Mathf.Deg2Rad, 0f)
+                    : Vector3.up;
+                result.hasHit = true;
+                result.hitPointY = h.point.y;
+                result.targetAnklePos = new Vector3(animFootPos.x, h.point.y + footSoleOffset, animFootPos.z);
+                result.surfaceNormal = n;
+                return true;
+            }
+
+            hasCenter = TryProbeSurfaceRay(centerOrigin, ProbeTotalDistance, out centerHit);
+            if (hasCenter)
+            {
+                Vector3 n = Vector3.Angle(Vector3.up, centerHit.normal) <= 42f
+                    ? Vector3.RotateTowards(Vector3.up, centerHit.normal, 38f * Mathf.Deg2Rad, 0f)
+                    : Vector3.up;
+                result.hasHit = true;
+                result.hitPointY = centerHit.point.y;
+                result.targetAnklePos = new Vector3(animFootPos.x, centerHit.point.y + footSoleOffset, animFootPos.z);
+                result.surfaceNormal = n;
+                return true;
+            }
+
+            return false;
+        }
+
+        private bool TryInwardEdgeRecovery(Vector3 overhangingFootPos, Vector3 safeFootPos, float safeHitY, Vector3 rootPos, out FootContactResult recovered)
+        {
+            recovered = default;
+            Vector3 refXZ = new Vector3(
+                Mathf.Lerp(safeFootPos.x, rootPos.x, 0.35f),
+                safeHitY,
+                Mathf.Lerp(safeFootPos.z, rootPos.z, 0.35f));
+
+            float[] steps = { 0.28f, 0.52f, 0.74f, 0.90f };
+            for (int i = 0; i < steps.Length; i++)
+            {
+                float t = steps[i];
+                Vector3 cand = new Vector3(
+                    Mathf.Lerp(overhangingFootPos.x, refXZ.x, t),
+                    safeHitY + ProbeHeightAboveFoot,
+                    Mathf.Lerp(overhangingFootPos.z, refXZ.z, t));
+                if (TryProbeSurfaceRay(cand, ProbeTotalDistance, out RaycastHit h))
+                {
+                    if (safeHitY - h.point.y <= MaxAnatomicalStepDrop)
+                    {
+                        Vector3 n = Vector3.Angle(Vector3.up, h.normal) <= 42f
+                            ? Vector3.RotateTowards(Vector3.up, h.normal, 38f * Mathf.Deg2Rad, 0f)
+                            : Vector3.up;
+                        recovered.hasHit = true;
+                        recovered.hitPointY = h.point.y;
+                        recovered.targetAnklePos = new Vector3(h.point.x, h.point.y + footSoleOffset, h.point.z);
+                        recovered.surfaceNormal = n;
+                        recovered.recoveredFromEdge = true;
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+
+        private float ComputeRequiredPelvisDrop(Vector3 hipPos, float legReachMax, Vector3 animFootPos, Vector3 targetAnklePos, float weight)
+        {
+            if (weight <= 0.01f) return 0f;
+            float dx = targetAnklePos.x - hipPos.x;
+            float dz = targetAnklePos.z - hipPos.z;
+            float horizDistSq = dx * dx + dz * dz;
+            float effectiveReach = legReachMax * 0.99f;
+            float maxVert = Mathf.Sqrt(Mathf.Max(0.02f, effectiveReach * effectiveReach - horizDistSq));
+            // Pure minimum anatomical pelvis drop required so the trailing/lower foot reaches flush without hovering or over-squatting
+            float dropForReach = Mathf.Min(0f, (targetAnklePos.y + maxVert) - hipPos.y);
+            return dropForReach * weight;
+        }
+
+        private float ComputeStancePhase(Vector3 animFootPos, float refGroundY)
+        {
+            // Note: also clamp _pelvisOffsetY for both standing and moving states, and ensure lower-foot IK never skips
+            // due to slight animation hip elevation
+            float localFootHeight = animFootPos.y - refGroundY;
+            float liftAboveStance = Mathf.Max(0f, localFootHeight - stanceAnkleThreshold);
+            return 1f - Mathf.Clamp01(liftAboveStance / Mathf.Max(0.01f, swingReleaseRange));
+        }
+
+        private void EvaluateEdgeTeeterAngles(float timeSec, out float pitchDeg, out float rollDeg)
+        {
+            pitchDeg = 0f;
+            rollDeg = 0f;
+            if (_edgeTeeterWeight <= 0.01f) return;
+
+            Vector3 localSafe = transform.InverseTransformDirection(_edgeSafeDirWorld);
+            float swayRoll = Mathf.Sin(timeSec * 2.4f) * 2.2f;
+            float swayPitch = Mathf.Cos(timeSec * 1.9f) * 1.5f;
+            rollDeg = Mathf.Clamp((-localSafe.x * 3.5f + swayRoll) * _edgeTeeterWeight, -6f, 6f);
+            pitchDeg = Mathf.Clamp((localSafe.z * 3.5f + swayPitch) * _edgeTeeterWeight, -5.5f, 5.5f);
+        }
+
         private void SolveStairAndSlopeFeet(float masterWeight, bool instant)
         {
             float dt = instant ? 0.05f : Mathf.Max(0.001f, Time.deltaTime);
@@ -1071,11 +1311,11 @@ namespace Colosseum.Combat
             Vector3 rootPos = rootTr.position;
             Vector3 moveFwd = rootTr.forward;
 
-            // Estimate directional ground slope (+ = uphill, - = downhill) along movement/facing axis
-            Vector3 probeFwdOrigin = rootPos + moveFwd * 0.48f + Vector3.up * 0.72f;
-            Vector3 probeBackOrigin = rootPos - moveFwd * 0.48f + Vector3.up * 0.72f;
-            if (TryProbeFootSurface(probeFwdOrigin, 1.55f, out RaycastHit fwdHit)
-                && TryProbeFootSurface(probeBackOrigin, 1.55f, out RaycastHit backHit))
+            // Estimate directional ground slope (+ = uphill, - = downhill) along facing axis
+            Vector3 probeFwdOrigin = rootPos + moveFwd * 0.48f + Vector3.up * ProbeHeightAboveFoot;
+            Vector3 probeBackOrigin = rootPos - moveFwd * 0.48f + Vector3.up * ProbeHeightAboveFoot;
+            if (TryProbeSurfaceRay(probeFwdOrigin, ProbeTotalDistance, out RaycastHit fwdHit)
+                && TryProbeSurfaceRay(probeBackOrigin, ProbeTotalDistance, out RaycastHit backHit))
             {
                 float rawSlopeDeg = Mathf.Atan2(fwdHit.point.y - backHit.point.y, 0.96f) * Mathf.Rad2Deg;
                 rawSlopeDeg = Mathf.Clamp(rawSlopeDeg, -42f, 42f);
@@ -1092,34 +1332,69 @@ namespace Colosseum.Combat
 
             Vector3 animL = _anim.GetIKPosition(AvatarIKGoal.LeftFoot);
             Vector3 animR = _anim.GetIKPosition(AvatarIKGoal.RightFoot);
-            bool hitL = TryProbeFootSurface(animL + Vector3.up * 0.58f, 1.20f, out RaycastHit hL);
-            bool hitR = TryProbeFootSurface(animR + Vector3.up * 0.58f, 1.20f, out RaycastHit hR);
+            bool hitL = ProbeFootContact(animL, true, out FootContactResult contactL);
+            bool hitR = ProbeFootContact(animR, false, out FootContactResult contactR);
+
+            // Inward Edge Plant + Subtle Balance Teeter when one foot overhangs a >50 cm drop
+            _desiredEdgeTeeter = 0f;
+            bool leftExtremeDrop = !hitL || (hitR && (contactR.hitPointY - contactL.hitPointY) > MaxAnatomicalStepDrop);
+            bool rightExtremeDrop = !hitR || (hitL && (contactL.hitPointY - contactR.hitPointY) > MaxAnatomicalStepDrop);
+            if (hitR && leftExtremeDrop)
+            {
+                if (TryInwardEdgeRecovery(animL, animR, contactR.hitPointY, rootPos, out FootContactResult recL))
+                {
+                    contactL = recL;
+                    hitL = true;
+                }
+                Vector3 safeDir = animR - animL;
+                safeDir.y = 0f;
+                if (safeDir.sqrMagnitude > 0.0004f) _edgeSafeDirWorld = safeDir.normalized;
+                _desiredEdgeTeeter = 1f;
+            }
+            else if (hitL && rightExtremeDrop)
+            {
+                if (TryInwardEdgeRecovery(animR, animL, contactL.hitPointY, rootPos, out FootContactResult recR))
+                {
+                    contactR = recR;
+                    hitR = true;
+                }
+                Vector3 safeDir = animL - animR;
+                safeDir.y = 0f;
+                if (safeDir.sqrMagnitude > 0.0004f) _edgeSafeDirWorld = safeDir.normalized;
+                _desiredEdgeTeeter = 1f;
+            }
 
             _lastLeftFootGrounded = hitL;
             _lastRightFootGrounded = hitR;
-            _lastLeftFootHitY = hitL ? hL.point.y : rootPos.y;
-            _lastRightFootHitY = hitR ? hR.point.y : rootPos.y;
+            _lastLeftFootHitY = hitL ? contactL.hitPointY : rootPos.y;
+            _lastRightFootHitY = hitR ? contactR.hitPointY : rootPos.y;
 
-            float deltaL = hitL ? Mathf.Clamp((hL.point.y + footSoleOffset) - animL.y, -0.34f, 0.34f) : 0f;
-            float deltaR = hitR ? Mathf.Clamp((hR.point.y + footSoleOffset) - animR.y, -0.34f, 0.34f) : 0f;
+            // Compute stance against the character's animated ground plane (rootPos.y), NOT contact.hitPointY,
+            // so a trailing foot on a lower stair is never misclassified as airborne.
+            float stanceL = hitL ? ComputeStancePhase(animL, rootPos.y) : 0f;
+            float stanceR = hitR ? ComputeStancePhase(animR, rootPos.y) : 0f;
+            if (contactL.recoveredFromEdge) stanceL = 1f;
+            if (contactR.recoveredFromEdge) stanceR = 1f;
 
-            // Dynamic Pelvis Drop toward the lower foot (capped at -14cm so knight stays athletic & tall on 41cm stone stairs!)
-            float minDelta = 0f;
-            if (hitL && hitR) minDelta = Mathf.Min(deltaL, deltaR);
-            else if (hitL) minDelta = deltaL;
-            else if (hitR) minDelta = deltaR;
+            // Full Anatomical Leg-Reach Pelvis Drop: guarantees lower trailing foot NEVER runs out of bone length!
+            Vector3 hipL = _leftUpperLeg != null ? _leftUpperLeg.position : (rootPos + Vector3.up * 0.94f - rootTr.right * 0.10f);
+            Vector3 hipR = _rightUpperLeg != null ? _rightUpperLeg.position : (rootPos + Vector3.up * 0.94f + rootTr.right * 0.10f);
+            float dropL = hitL ? ComputeRequiredPelvisDrop(hipL, _leftLegReachMax, animL, contactL.targetAnklePos, stanceL) : 0f;
+            float dropR = hitR ? ComputeRequiredPelvisDrop(hipR, _rightLegReachMax, animR, contactR.targetAnklePos, stanceR) : 0f;
 
-            float targetPelvis = Mathf.Clamp(Mathf.Min(0f, minDelta) * 0.55f * masterWeight, -0.14f, 0f);
+            float minNeededDrop = Mathf.Min(dropL, dropR);
+            float targetPelvis = Mathf.Clamp(minNeededDrop * masterWeight, -MaxPelvisDrop, 0f);
+            float pelvisRate = targetPelvis < _pelvisOffsetY ? 26f : 16f;
             _pelvisOffsetY = instant
                 ? targetPelvis
-                : Mathf.Lerp(_pelvisOffsetY, targetPelvis, 1f - Mathf.Exp(-16f * dt));
+                : Mathf.Lerp(_pelvisOffsetY, targetPelvis, 1f - Mathf.Exp(-pelvisRate * dt));
 
             float totalBodyDrop = _pelvisOffsetY + _squatOffsetY;
             if (Mathf.Abs(totalBodyDrop) > 0.0004f)
                 _anim.bodyPosition = _anim.bodyPosition + Vector3.up * totalBodyDrop;
 
-            ApplySingleFootIk(AvatarIKGoal.LeftFoot, AvatarIKHint.LeftKnee, true, animL, hitL, hL, masterWeight, ref _leftSmoothedNormal, dt, instant);
-            ApplySingleFootIk(AvatarIKGoal.RightFoot, AvatarIKHint.RightKnee, false, animR, hitR, hR, masterWeight, ref _rightSmoothedNormal, dt, instant);
+            ApplySingleFootIk(AvatarIKGoal.LeftFoot, AvatarIKHint.LeftKnee, true, animL, hitL, contactL, stanceL, masterWeight, ref _leftSmoothedNormal, ref _lastLeftTargetPos, dt, instant);
+            ApplySingleFootIk(AvatarIKGoal.RightFoot, AvatarIKHint.RightKnee, false, animR, hitR, contactR, stanceR, masterWeight, ref _rightSmoothedNormal, ref _lastRightTargetPos, dt, instant);
         }
 
         private void ApplySingleFootIk(
@@ -1128,14 +1403,17 @@ namespace Colosseum.Combat
             bool isLeft,
             Vector3 animFootPos,
             bool hasHit,
-            in RaycastHit hit,
+            in FootContactResult contact,
+            float stancePhase,
             float masterWeight,
             ref Vector3 smoothedNormal,
+            ref Vector3 lastTargetPos,
             float dt,
             bool instant)
         {
             if (!hasHit)
             {
+                lastTargetPos = animFootPos;
                 _anim.SetIKPositionWeight(goal, 0f);
                 _anim.SetIKRotationWeight(goal, 0f);
                 _anim.SetIKHintPositionWeight(kneeHint, 0f);
@@ -1143,36 +1421,31 @@ namespace Colosseum.Combat
             }
 
             Transform rootTr = transform.parent != null ? transform.parent : transform;
-            float localFootHeight = animFootPos.y - rootTr.position.y;
-            float liftAboveStance = Mathf.Max(0f, localFootHeight - stanceAnkleThreshold);
-            float stancePhase = 1f - Mathf.Clamp01(liftAboveStance / Mathf.Max(0.01f, swingReleaseRange));
-
-            // Reject near-vertical stair riser normals (> 42 deg) so boots always plant flat on horizontal stone treads
-            Vector3 targetNormal = Vector3.Angle(Vector3.up, hit.normal) <= 42f ? hit.normal : Vector3.up;
-            targetNormal = Vector3.RotateTowards(Vector3.up, targetNormal, 38f * Mathf.Deg2Rad, 0f);
             smoothedNormal = instant
-                ? targetNormal
-                : Vector3.Slerp(smoothedNormal, targetNormal, 1f - Mathf.Exp(-18f * dt));
+                ? contact.surfaceNormal
+                : Vector3.Slerp(smoothedNormal, contact.surfaceNormal, 1f - Mathf.Exp(-20f * dt));
 
-            Vector3 planted = new Vector3(animFootPos.x, hit.point.y + footSoleOffset, animFootPos.z);
+            Vector3 planted = contact.targetAnklePos;
             float surfaceDelta = Mathf.Abs(planted.y - animFootPos.y);
-            float reachFade = Mathf.Clamp01(1f - Mathf.Max(0f, surfaceDelta - 0.30f) / 0.22f);
+            // Hold full 1.0 IK weight up to 55 cm delta so neither high nor low surfaces drop contact
+            float reachFade = Mathf.Clamp01(1f - Mathf.Max(0f, surfaceDelta - 0.55f) / 0.15f);
 
-            // Swing Step-Over Clearance: prevent swinging boot from clipping next stair riser lip when ascending!
-            bool climbingOrStepUp = _smoothedDirectionalSlopeDeg > 6f || (planted.y > animFootPos.y + 0.035f);
+            // Swing Step-Over Clearance: prevent swinging boot from clipping next stair riser lip when ascending
+            bool climbingOrStepUp = !contact.recoveredFromEdge && (_smoothedDirectionalSlopeDeg > 6f || (planted.y > animFootPos.y + 0.035f));
             Vector3 targetPos = planted;
             float posWeight = masterWeight * stancePhase * reachFade;
-            float rotWeight = posWeight * 0.78f;
+            float rotWeight = posWeight * 0.85f;
 
             if (stancePhase < 0.99f && climbingOrStepUp)
             {
                 float swingArc = Mathf.Sin((1f - stancePhase) * Mathf.PI);
-                float minClearY = hit.point.y + footSoleOffset + 0.018f + swingArc * 0.085f;
+                float minClearY = contact.hitPointY + footSoleOffset + 0.018f + swingArc * 0.085f;
                 float blendedSwingY = Mathf.Max(animFootPos.y + swingArc * 0.07f, minClearY);
-                targetPos = new Vector3(animFootPos.x, Mathf.Lerp(blendedSwingY, planted.y, stancePhase), animFootPos.z);
-                posWeight = Mathf.Max(posWeight, masterWeight * reachFade * 0.85f);
+                targetPos = new Vector3(planted.x, Mathf.Lerp(blendedSwingY, planted.y, stancePhase), planted.z);
+                posWeight = Mathf.Max(posWeight, masterWeight * reachFade * 0.90f);
             }
 
+            lastTargetPos = targetPos;
             if (posWeight <= 0.01f)
             {
                 _anim.SetIKPositionWeight(goal, 0f);
@@ -1188,12 +1461,12 @@ namespace Colosseum.Combat
             Quaternion groundTilt = Quaternion.FromToRotation(Vector3.up, smoothedNormal) * _anim.GetIKRotation(goal);
             _anim.SetIKRotation(goal, groundTilt);
 
-            // Forward Knee Pole Hint so stepping onto 41cm stone stairs drives knees forward naturally
+            // Forward Knee Pole Hint so high steps drive knees forward naturally
             Vector3 hipRef = _hipsBone != null ? _hipsBone.position : (rootTr.position + Vector3.up * 0.95f);
             Vector3 kneeMid = (hipRef + targetPos) * 0.5f;
             float sideSign = isLeft ? -1f : 1f;
-            Vector3 kneePole = kneeMid + transform.forward * 0.48f + transform.right * (sideSign * 0.10f) + Vector3.up * 0.06f;
-            _anim.SetIKHintPositionWeight(kneeHint, posWeight * 0.72f);
+            Vector3 kneePole = kneeMid + transform.forward * 0.55f + transform.right * (sideSign * 0.10f) + Vector3.up * 0.10f;
+            _anim.SetIKHintPositionWeight(kneeHint, posWeight * 0.78f);
             _anim.SetIKHintPosition(kneeHint, kneePole);
         }
 
@@ -1240,21 +1513,36 @@ namespace Colosseum.Combat
             _squatVelY += squatAccel * dt;
             _squatOffsetY = Mathf.Clamp(_squatOffsetY + _squatVelY * dt, -0.11f, 0.03f);
 
+            Transform rootTr = transform.parent != null ? transform.parent : transform;
+            Vector3 curRootPos = rootTr.position;
+            if (_lastRootPosValid)
+            {
+                Vector3 deltaXZ = curRootPos - _lastRootPos;
+                deltaXZ.y = 0f;
+                _planarSpeedEstimate = deltaXZ.magnitude / dt;
+            }
+            _lastRootPos = curRootPos;
+            _lastRootPosValid = true;
+
+            float targetTeeter = (_desiredEdgeTeeter > 0.5f && _planarSpeedEstimate < 1.8f && _groundIkMaster > 0.5f) ? 1f : 0f;
+            _edgeTeeterWeight = Mathf.Lerp(_edgeTeeterWeight, targetTeeter, 1f - Mathf.Exp(-8f * dt));
+            EvaluateEdgeTeeterAngles(Time.time, out float teeterPitch, out float teeterRoll);
+
             float breathPitch = Mathf.Sin(Time.time * 2.15f) * 1.35f;
             float breathYaw = Mathf.Cos(Time.time * 1.08f) * 0.85f;
             float envSpineYaw = _smoothedSidleSpineYawDeg + _smoothedShoulderDodgeYawDeg;
 
-            float totalPitch = _smoothedPitchLean + _smoothedSlopeTorsoPitchDeg * 0.58f + _hitTiltAngles.x + breathPitch * 0.5f;
+            float totalPitch = _smoothedPitchLean + _smoothedSlopeTorsoPitchDeg * 0.58f + teeterPitch * 0.58f + _hitTiltAngles.x + breathPitch * 0.5f;
             float totalYaw = _smoothedSwingTwistYaw * 0.55f + envSpineYaw * 0.54f + breathYaw;
-            float totalRoll = _smoothedRollLean + _hitTiltAngles.y;
+            float totalRoll = _smoothedRollLean + teeterRoll * 0.58f + _hitTiltAngles.y;
 
             _spineBone.localRotation = _spineBone.localRotation * Quaternion.Euler(totalPitch, totalYaw, totalRoll);
             if (_chestBone != null && _chestBone != _spineBone)
             {
                 _chestBone.localRotation = _chestBone.localRotation * Quaternion.Euler(
-                    breathPitch * 0.6f + _smoothedSlopeTorsoPitchDeg * 0.42f + _hitTiltAngles.x * 0.35f,
+                    breathPitch * 0.6f + _smoothedSlopeTorsoPitchDeg * 0.42f + teeterPitch * 0.42f + _hitTiltAngles.x * 0.35f,
                     _smoothedSwingTwistYaw * 0.45f + envSpineYaw * 0.46f,
-                    _hitTiltAngles.y * 0.35f);
+                    teeterRoll * 0.42f + _hitTiltAngles.y * 0.35f);
             }
             if (_headBone != null && Mathf.Abs(_smoothedSidleVisualYawDeg + envSpineYaw) > 1.5f)
             {

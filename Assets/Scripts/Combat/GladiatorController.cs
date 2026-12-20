@@ -1951,11 +1951,14 @@ namespace Colosseum.Combat
         {
             if (footIkSolver != null)
             {
-                bool groundActive = _state == GladiatorState.Locomotion
-                                    || _state == GladiatorState.GuardSkid
-                                    || _state == GladiatorState.HeavyChargeHold
-                                    || _state == GladiatorState.DeflectRecoil
-                                    || _state == GladiatorState.HitStagger;
+                bool groundActive = _state != GladiatorState.Jumping
+                                    && _state != GladiatorState.JumpPlunge
+                                    && _state != GladiatorState.Rolling
+                                    && _state != GladiatorState.Backstep
+                                    && _state != GladiatorState.HeavyKnockdown
+                                    && _state != GladiatorState.WakeUpRecovery
+                                    && _state != GladiatorState.Dead
+                                    && !_stairwayFallTriggered;
                 footIkSolver.SetGroundIkActive(groundActive);
 
                 if (useV2NativeTimings)

@@ -20399,7 +20399,7 @@ MonoBehaviour:
   groundMask:
     serializedVersion: 2
     m_Bits: 4294967295
-  footSoleOffset: 0.108
+  footSoleOffset: 0.099
   stanceAnkleThreshold: 0.132
   swingReleaseRange: 0.048
   leftHandGripTarget: {fileID: 0}
