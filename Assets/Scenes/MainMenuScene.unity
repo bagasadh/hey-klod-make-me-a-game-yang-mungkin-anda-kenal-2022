@@ -406,8 +406,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: HEY KLOD, MAKE ME A GAME YANG MUNGKIN ANDA KENAL   |   KELOMPOK 3IA08  
-    |   PRAKTIKUM GRAFIK KOMPUTER
+  m_text: HEY KLOD, MAKE ME A GAME YANG MUNGKIN ANDA KENAL   |   MUHAMMAD BAGAS ADHYAKSA (51424419)   |   3IA08
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: a2a5cd0f0ddc3870b95ab37c2d69112a, type: 2}
   m_sharedMaterial: {fileID: -952668957049268197, guid: a2a5cd0f0ddc3870b95ab37c2d69112a,
@@ -22534,25 +22533,13 @@ MonoBehaviour:
       m_Calls: []
   m_text: 'Hey klod, make me a game yang mungkin anda kenal
 
-    Projek Akhir Praktikum
-    Grafik Komputer   |   Kelas 3IA08   |   PJ: Aden Teguh
+    Projek Akhir Praktikum Grafik Komputer   |   Kelas 3IA08   |   PJ: Aden Teguh
 
 
-    Muhammad Bagas Adhyaksa 
-    (51424419)  -  Project Lead & Unity Integration
-
-    Keny Groban  (50424617) 
-    -  3D Character & Weapon Modeler
-
-    Hilmi Muammar Dzakwan  (50424541)  -  3D
-    Environment & Prop Modeler
-
-    Zaki Padantya Setiawan  (51424401)  -  3D Boss
-    Modeler & QA Playtest
+    Muhammad Bagas Adhyaksa  (51424419)  -  Solo Developer (3D Modeling, Rigging, Animation, Unity, Shaders, & QA)
 
 
-    Engine   :   Unity 2022.3 LTS (URP 3D PBR) & Blender
-    5.3'
+    Engine   :   Unity 2022.3 LTS (URP 3D PBR) & Blender 5.3'
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: a2a5cd0f0ddc3870b95ab37c2d69112a, type: 2}
   m_sharedMaterial: {fileID: -952668957049268197, guid: a2a5cd0f0ddc3870b95ab37c2d69112a,

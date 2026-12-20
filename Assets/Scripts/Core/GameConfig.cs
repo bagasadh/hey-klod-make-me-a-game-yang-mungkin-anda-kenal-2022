@@ -13,10 +13,7 @@ namespace Colosseum.Core
         public string authorClass = "3IA08";
         public string courseLabel = "Projek Akhir Praktikum Grafik Komputer";
         public string teamCreditsBlock =
-            "Muhammad Bagas Adhyaksa  (51424419)  -  Project Lead & Unity Integration\n" +
-            "Keny Groban  (50424617)  -  3D Character & Weapon Modeler\n" +
-            "Hilmi Muammar Dzakwan  (50424541)  -  3D Environment & Prop Modeler\n" +
-            "Zaki Padantya Setiawan  (51424401)  -  3D Boss Modeler & QA Playtest";
+            "Muhammad Bagas Adhyaksa  (51424419)  -  Solo Developer (3D Modeling, Rigging, Animation, Unity, Shaders, & QA)";
 
         [Header("Gladiator Stats")]
         public float maxHp = 100f;

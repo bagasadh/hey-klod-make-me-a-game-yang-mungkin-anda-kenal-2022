@@ -18,16 +18,7 @@ MonoBehaviour:
   authorNpm: 51424419
   authorClass: 3IA08
   courseLabel: Projek Akhir Praktikum Grafik Komputer
-  teamCreditsBlock: 'Muhammad Bagas Adhyaksa  (51424419)  -  Project Lead & Unity
-    Integration
-
-    Keny Groban  (50424617)  -  3D Character & Weapon Modeler
-
-    Hilmi
-    Muammar Dzakwan  (50424541)  -  3D Environment & Prop Modeler
-
-    Zaki Padantya
-    Setiawan  (51424401)  -  3D Boss Modeler & QA Playtest'
+  teamCreditsBlock: 'Muhammad Bagas Adhyaksa  (51424419)  -  Solo Developer (3D Modeling, Rigging, Animation, Unity, Shaders, & QA)'
   maxHp: 100
   maxStamina: 100
   staminaRegenPerSec: 28

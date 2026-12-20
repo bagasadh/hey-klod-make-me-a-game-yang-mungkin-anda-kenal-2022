@@ -1,6 +1,6 @@
 # Hey klod, make me a game yang mungkin anda kenal
 
-A 3D dark-fantasy Action RPG boss-rush game built in Unity `2022.3.62f3` (URP) and Blender `5.3` for the Computer Graphics Lab final project (`Kelompok 3IA08`, PTA `2026/2027`).
+A 3D dark-fantasy Action RPG boss-rush game built in Unity `2022.3.62f3` (URP) and Blender `5.3` for the Computer Graphics Lab final project (`Muhammad Bagas Adhyaksa (51424419, 3IA08)`, PTA `2026/2027`).
 
 ![Main Menu](docs/screenshots/main-menu.png)
 
@@ -20,9 +20,6 @@ A 3D dark-fantasy Action RPG boss-rush game built in Unity `2022.3.62f3` (URP) a
 1. Clone this repository and open the folder in **Unity Hub** with Unity **`2022.3.62f3`**.
 2. Open `Assets/Scenes/MainMenuScene.unity` and press **Play** (or build via `File -> Build Settings`).
 
-## Team (`3IA08`)
+## Author
 
-- **Muhammad Bagas Adhyaksa** (`51424419`): Project Lead & Unity Integration
-- **Keny Groban** (`50424617`): 3D Character & Weapon Modeler
-- **Hilmi Muammar Dzakwan** (`50424541`): 3D Environment & Prop Modeler
-- **Zaki Padantya Setiawan** (`51424401`): 3D Boss Modeler & QA Playtest
+- **Muhammad Bagas Adhyaksa** (`51424419`, `3IA08`): Solo Developer (3D Modeling, Rigging, Animation, Unity Integration, Shaders, & QA)
