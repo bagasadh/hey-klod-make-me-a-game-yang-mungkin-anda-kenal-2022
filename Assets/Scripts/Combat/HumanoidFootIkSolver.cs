@@ -1079,7 +1079,8 @@ namespace Colosseum.Combat
         private const float MaxAnatomicalStepDrop = 0.50f;
         private const float ProbeHeightAboveFoot = 0.75f;
         private const float ProbeTotalDistance = 1.60f;
-        private const float MaxPelvisDrop = 0.45f;
+        private const float MaxPelvisDrop = 0.24f;
+        private const float SharpEdgeThreshold = 0.12f;
 
         private struct FootContactResult
         {
@@ -1087,6 +1088,7 @@ namespace Colosseum.Combat
             public Vector3 targetAnklePos;
             public Vector3 surfaceNormal;
             public float hitPointY;
+            public Vector3 footForwardXZ;
             public bool recoveredFromEdge;
         }
 
@@ -1138,6 +1140,24 @@ namespace Colosseum.Combat
             return found;
         }
 
+        private Vector3 ClampFootNormal(Vector3 n)
+        {
+            if (n.sqrMagnitude < 0.0001f) return Vector3.up;
+            n.Normalize();
+            return Vector3.Angle(Vector3.up, n) <= 38f
+                ? Vector3.RotateTowards(Vector3.up, n, 38f * Mathf.Deg2Rad, 0f)
+                : Vector3.up;
+        }
+
+        private bool TryProbeFootTriplet(Vector3 basePos, Vector3 footFwd, out bool hasHeel, out RaycastHit heelHit, out bool hasCenter, out RaycastHit centerHit, out bool hasToe, out RaycastHit toeHit)
+        {
+            Vector3 upOff = Vector3.up * ProbeHeightAboveFoot;
+            hasHeel = TryProbeSurfaceRay(basePos - footFwd * 0.055f + upOff, ProbeTotalDistance, out heelHit);
+            hasCenter = TryProbeSurfaceRay(basePos + upOff, ProbeTotalDistance, out centerHit);
+            hasToe = TryProbeSurfaceRay(basePos + footFwd * 0.135f + upOff, ProbeTotalDistance, out toeHit);
+            return hasHeel || hasCenter || hasToe;
+        }
+
         private bool ProbeFootContact(Vector3 animFootPos, bool isLeft, out FootContactResult result)
         {
             result = default;
@@ -1158,80 +1178,100 @@ namespace Colosseum.Combat
                 footFwd.y = 0f;
                 footFwd = footFwd.sqrMagnitude > 0.0004f ? footFwd.normalized : Vector3.forward;
             }
+            result.footForwardXZ = footFwd;
 
-            Vector3 upOff = Vector3.up * ProbeHeightAboveFoot;
-            Vector3 heelOrigin = animFootPos - footFwd * 0.055f + upOff;
-            Vector3 toeOrigin = animFootPos + footFwd * 0.135f + upOff;
-            Vector3 centerOrigin = animFootPos + upOff;
-
-            bool hasHeel = TryProbeSurfaceRay(heelOrigin, ProbeTotalDistance, out RaycastHit heelHit);
-            bool hasToe = TryProbeSurfaceRay(toeOrigin, ProbeTotalDistance, out RaycastHit toeHit);
-            bool hasCenter = false;
-            RaycastHit centerHit = default;
-
-            if (hasHeel && hasToe)
+            if (!TryProbeFootTriplet(animFootPos, footFwd,
+                out bool hasHeel, out RaycastHit heelHit,
+                out bool hasCenter, out RaycastHit centerHit,
+                out bool hasToe, out RaycastHit toeHit))
             {
-                float diffY = toeHit.point.y - heelHit.point.y;
-                if (Mathf.Abs(diffY) <= 0.16f)
+                return false;
+            }
+
+            float minY = float.MaxValue;
+            float maxY = float.MinValue;
+            RaycastHit maxHit = default;
+            if (hasHeel) { minY = Mathf.Min(minY, heelHit.point.y); if (heelHit.point.y > maxY) { maxY = heelHit.point.y; maxHit = heelHit; } }
+            if (hasCenter) { minY = Mathf.Min(minY, centerHit.point.y); if (centerHit.point.y > maxY) { maxY = centerHit.point.y; maxHit = centerHit; } }
+            if (hasToe) { minY = Mathf.Min(minY, toeHit.point.y); if (toeHit.point.y > maxY) { maxY = toeHit.point.y; maxHit = toeHit; } }
+
+            // Continuous floor or slope: fit sole smoothly without letting convex stone edges clip the mid-sole
+            if (maxY - minY <= SharpEdgeThreshold)
+            {
+                if (hasHeel && hasToe)
                 {
-                    // Continuous floor or slope: align sole pitch smoothly with heel->toe vector + surface normal
                     Vector3 span = toeHit.point - heelHit.point;
                     Vector3 footRight = Vector3.Cross(Vector3.up, footFwd);
-                    Vector3 spanNormal = Vector3.Cross(span, footRight).normalized;
-                    if (spanNormal.y < 0f) spanNormal = -spanNormal;
+                    Vector3 spanNormal = Vector3.Cross(span, footRight);
+                    if (spanNormal.sqrMagnitude > 0.0001f)
+                    {
+                        spanNormal.Normalize();
+                        if (spanNormal.y < 0f) spanNormal = -spanNormal;
+                    }
                     Vector3 avgHitNormal = (heelHit.normal + toeHit.normal).normalized;
                     Vector3 combined = spanNormal.sqrMagnitude > 0.01f
                         ? Vector3.Slerp(avgHitNormal, spanNormal, 0.55f).normalized
                         : avgHitNormal;
-                    combined = Vector3.Angle(Vector3.up, combined) <= 42f
-                        ? Vector3.RotateTowards(Vector3.up, combined, 38f * Mathf.Deg2Rad, 0f)
-                        : Vector3.up;
-
                     float supportY = Mathf.Lerp(heelHit.point.y, toeHit.point.y, 0.28f);
+                    if (hasCenter && centerHit.point.y > supportY) supportY = centerHit.point.y;
                     result.hasHit = true;
                     result.hitPointY = supportY;
                     result.targetAnklePos = new Vector3(animFootPos.x, supportY + footSoleOffset, animFootPos.z);
-                    result.surfaceNormal = combined;
+                    result.surfaceNormal = ClampFootNormal(combined);
                     return true;
                 }
 
-                // Sharp stair lip between heel and toe: keep boot flat and anchor on supporting tread
-                hasCenter = TryProbeSurfaceRay(centerOrigin, ProbeTotalDistance, out centerHit);
-                float treadY = hasCenter ? centerHit.point.y : Mathf.Max(heelHit.point.y, toeHit.point.y);
                 result.hasHit = true;
-                result.hitPointY = treadY;
-                result.targetAnklePos = new Vector3(animFootPos.x, treadY + footSoleOffset, animFootPos.z);
-                result.surfaceNormal = Vector3.up;
+                result.hitPointY = maxY;
+                result.targetAnklePos = new Vector3(animFootPos.x, maxY + footSoleOffset, animFootPos.z);
+                result.surfaceNormal = ClampFootNormal(maxHit.normal);
                 return true;
             }
 
-            if (hasHeel || hasToe)
+            // Sharp stair lip or block edge under the footprint: try horizontal riser push-back ONLY if just one tip clips
+            bool onlyToeHigh = hasToe && hasCenter && hasHeel
+                               && (toeHit.point.y > minY + SharpEdgeThreshold)
+                               && (centerHit.point.y <= minY + 0.05f)
+                               && (heelHit.point.y <= minY + 0.05f);
+            bool onlyHeelHigh = hasHeel && hasCenter && hasToe
+                                && (heelHit.point.y > minY + SharpEdgeThreshold)
+                                && (centerHit.point.y <= minY + 0.05f)
+                                && (toeHit.point.y <= minY + 0.05f);
+
+            if (onlyToeHigh || onlyHeelHigh)
             {
-                RaycastHit h = hasHeel ? heelHit : toeHit;
-                Vector3 n = Vector3.Angle(Vector3.up, h.normal) <= 42f
-                    ? Vector3.RotateTowards(Vector3.up, h.normal, 38f * Mathf.Deg2Rad, 0f)
-                    : Vector3.up;
-                result.hasHit = true;
-                result.hitPointY = h.point.y;
-                result.targetAnklePos = new Vector3(animFootPos.x, h.point.y + footSoleOffset, animFootPos.z);
-                result.surfaceNormal = n;
-                return true;
+                Vector3 pushDir = onlyToeHigh ? -footFwd : footFwd;
+                float[] pushOffsets = { 0.07f, 0.11f };
+                for (int i = 0; i < pushOffsets.Length; i++)
+                {
+                    Vector3 shifted = animFootPos + pushDir * pushOffsets[i];
+                    if (TryProbeFootTriplet(shifted, footFwd,
+                        out bool sH, out RaycastHit sHHit,
+                        out bool sC, out RaycastHit sCHit,
+                        out bool sT, out RaycastHit sTHit))
+                    {
+                        float sMax = float.MinValue;
+                        if (sH) sMax = Mathf.Max(sMax, sHHit.point.y);
+                        if (sC) sMax = Mathf.Max(sMax, sCHit.point.y);
+                        if (sT) sMax = Mathf.Max(sMax, sTHit.point.y);
+                        if (sMax <= minY + 0.05f)
+                        {
+                            result.hasHit = true;
+                            result.hitPointY = sMax;
+                            result.targetAnklePos = new Vector3(shifted.x, sMax + footSoleOffset, shifted.z);
+                            result.surfaceNormal = Vector3.up;
+                            return true;
+                        }
+                    }
+                }
             }
 
-            hasCenter = TryProbeSurfaceRay(centerOrigin, ProbeTotalDistance, out centerHit);
-            if (hasCenter)
-            {
-                Vector3 n = Vector3.Angle(Vector3.up, centerHit.normal) <= 42f
-                    ? Vector3.RotateTowards(Vector3.up, centerHit.normal, 38f * Mathf.Deg2Rad, 0f)
-                    : Vector3.up;
-                result.hasHit = true;
-                result.hitPointY = centerHit.point.y;
-                result.targetAnklePos = new Vector3(animFootPos.x, centerHit.point.y + footSoleOffset, animFootPos.z);
-                result.surfaceNormal = n;
-                return true;
-            }
-
-            return false;
+            // Anti-Penetration Max-Support: plant flat on the highest overlapping stone so boots/shins never clip inside it
+            result.hasHit = true;
+            result.hitPointY = maxY;
+            result.targetAnklePos = new Vector3(animFootPos.x, maxY + footSoleOffset, animFootPos.z);
+            result.surfaceNormal = Vector3.up;
+            return true;
         }
 
         private bool TryInwardEdgeRecovery(Vector3 overhangingFootPos, Vector3 safeFootPos, float safeHitY, Vector3 rootPos, out FootContactResult recovered)
@@ -1393,8 +1433,10 @@ namespace Colosseum.Combat
             if (Mathf.Abs(totalBodyDrop) > 0.0004f)
                 _anim.bodyPosition = _anim.bodyPosition + Vector3.up * totalBodyDrop;
 
-            ApplySingleFootIk(AvatarIKGoal.LeftFoot, AvatarIKHint.LeftKnee, true, animL, hitL, contactL, stanceL, masterWeight, ref _leftSmoothedNormal, ref _lastLeftTargetPos, dt, instant);
-            ApplySingleFootIk(AvatarIKGoal.RightFoot, AvatarIKHint.RightKnee, false, animR, hitR, contactR, stanceR, masterWeight, ref _rightSmoothedNormal, ref _lastRightTargetPos, dt, instant);
+            Vector3 hipLAfter = hipL + Vector3.up * totalBodyDrop;
+            Vector3 hipRAfter = hipR + Vector3.up * totalBodyDrop;
+            ApplySingleFootIk(AvatarIKGoal.LeftFoot, AvatarIKHint.LeftKnee, true, animL, hipLAfter, _leftLegReachMax, hitL, contactL, stanceL, masterWeight, ref _leftSmoothedNormal, ref _lastLeftTargetPos, dt, instant);
+            ApplySingleFootIk(AvatarIKGoal.RightFoot, AvatarIKHint.RightKnee, false, animR, hipRAfter, _rightLegReachMax, hitR, contactR, stanceR, masterWeight, ref _rightSmoothedNormal, ref _lastRightTargetPos, dt, instant);
         }
 
         private void ApplySingleFootIk(
@@ -1402,6 +1444,8 @@ namespace Colosseum.Combat
             AvatarIKHint kneeHint,
             bool isLeft,
             Vector3 animFootPos,
+            Vector3 hipPosAfterDrop,
+            float legReachMax,
             bool hasHit,
             in FootContactResult contact,
             float stancePhase,
@@ -1445,6 +1489,17 @@ namespace Colosseum.Combat
                 posWeight = Mathf.Max(posWeight, masterWeight * reachFade * 0.90f);
             }
 
+            // Plantar-flexion (toe-down reach) when pelvis drop is capped at -24 cm on extreme 35-48 cm stairs
+            float plantarDeg = 0f;
+            float distFromHip = Vector3.Distance(hipPosAfterDrop, targetPos);
+            float comfortReach = legReachMax * 0.985f;
+            if (distFromHip > comfortReach)
+            {
+                float reachDeficit = distFromHip - comfortReach;
+                plantarDeg = Mathf.Clamp(reachDeficit * 260f, 0f, 22f);
+                targetPos.y += Mathf.Sin(plantarDeg * Mathf.Deg2Rad) * 0.095f;
+            }
+
             lastTargetPos = targetPos;
             if (posWeight <= 0.01f)
             {
@@ -1459,13 +1514,22 @@ namespace Colosseum.Combat
             _anim.SetIKPosition(goal, targetPos);
 
             Quaternion groundTilt = Quaternion.FromToRotation(Vector3.up, smoothedNormal) * _anim.GetIKRotation(goal);
+            if (plantarDeg > 0.25f)
+            {
+                Vector3 fFwd = contact.footForwardXZ.sqrMagnitude > 0.01f ? contact.footForwardXZ : transform.forward;
+                Vector3 footRightWorld = Vector3.Cross(Vector3.up, fFwd).normalized;
+                groundTilt = Quaternion.AngleAxis(plantarDeg, footRightWorld) * groundTilt;
+            }
             _anim.SetIKRotation(goal, groundTilt);
 
-            // Forward Knee Pole Hint so high steps drive knees forward naturally
+            // Forward Knee Pole Hint: push elevated-step knee forward & higher so shin clears stair riser
             Vector3 hipRef = _hipsBone != null ? _hipsBone.position : (rootTr.position + Vector3.up * 0.95f);
             Vector3 kneeMid = (hipRef + targetPos) * 0.5f;
             float sideSign = isLeft ? -1f : 1f;
-            Vector3 kneePole = kneeMid + transform.forward * 0.55f + transform.right * (sideSign * 0.10f) + Vector3.up * 0.10f;
+            bool isElevatedStep = targetPos.y > rootTr.position.y + 0.06f;
+            Vector3 kneePole = isElevatedStep
+                ? kneeMid + transform.forward * 0.62f + transform.right * (sideSign * 0.12f) + Vector3.up * 0.18f
+                : kneeMid + transform.forward * 0.55f + transform.right * (sideSign * 0.10f) + Vector3.up * 0.10f;
             _anim.SetIKHintPositionWeight(kneeHint, posWeight * 0.78f);
             _anim.SetIKHintPosition(kneeHint, kneePole);
         }
